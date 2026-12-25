@@ -1,6 +1,6 @@
 # פתרונות — תרגול אגרגציות
 
-**36 פתרונות · GoogleSQL (BigQuery) · גרסה 0.1**
+**36 שאלות פתורות · 15 פתרונות חלופיים · GoogleSQL (BigQuery) · גרסה 0.2**
 
 מסמך מנחה בלבד. אין להציג את הדפוס, השלבים או הקוד לפני ניסיון עצמאי או בקשה מפורשת לפתרון. [מסמך השאלות](AGGREGATION-PRACTICE.md).
 
@@ -14,6 +14,10 @@
 | 13–16 | שילוב אגרגציה מקובצת ומותנית |
 | 17–24 | אגרגציה על אגרגציה ותלויות בין אגרגציות |
 | 25–36 | תרגול משולב, כולל חיבור מקורות ובדיקת קיום |
+
+## השוואה בין CTE לשאילתת משנה
+
+בשאלות 17–24, 26, 28, 31–32 ו־34–36 מוצגים שני מימושים. בכל אחת נשמר הפתרון המקורי ולצידו פתרון חלופי והסבר בחירת כלי. שאלות 21 ו־32 מתחילות בשאילתת משנה סקלארית ולכן החלופה היא CTE; שאלה 35 מדגימה EXISTS. הבדלי סגנון אינם הבדלי נכונות כששני המימושים עונים על אותה דרישה. בשאלות הישירות לא נוספו CTE או שאילתות משנה מלאכותיים.
 
 ## נקודות עקרוניות
 
@@ -403,6 +407,20 @@ FROM customer_totals;
 
 **דגשים:** כל קונה מקבל משקל שווה. כאן אפשר גם SUM(amount)/COUNT(DISTINCT customer_id); הדפוס הלוגי נשמר.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT AVG(total_spend) AS avg_customer_spend
+FROM (
+  SELECT customer_id, SUM(amount) AS total_spend
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY customer_id
+) AS customer_totals;
+```
+
+**בחירת כלי:** שאילתת משנה ב־FROM נוחה כאן משום שהתוצאה משמשת פעם אחת. CTE נותן שם ברור לרמת הלקוח ומקל לעקוב אחר שני שלבי החישוב.
+
 ### שאלה 18 — קונים חוזרים
 
 **דפוס מרכזי:** אגרגציה על אגרגציה.
@@ -428,6 +446,21 @@ FROM customer_counts;
 ```
 
 **דגשים:** הקלט של הספירה הסופית הוא לקוח שמספר הזמנותיו כבר חושב.
+
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT COUNT(*) AS buyer_count
+FROM (
+  SELECT customer_id
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY customer_id
+  HAVING COUNT(*) >= 4
+) AS qualified_buyers;
+```
+
+**בחירת כלי:** כאן אפשר לסנן את הקבוצות כבר ב־HAVING ולספור את השורות שנותרו. ה־CTE המקורי נוח אם רוצים לשמור לכל לקוח גם את מספר ההזמנות; שתי החלופות מחזירות 0 אם אין קונים מתאימים.
 
 ### שאלה 19 — התפלגות תדירות רכישה
 
@@ -456,6 +489,21 @@ GROUP BY order_count;
 
 **דגשים:** העמודה order_count נוצרת בשלב הראשון והופכת למפתח קיבוץ בשני.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT order_count, COUNT(*) AS buyer_count
+FROM (
+  SELECT customer_id, COUNT(*) AS order_count
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY customer_id
+) AS customer_counts
+GROUP BY order_count;
+```
+
+**בחירת כלי:** שתי הדרכים יוצרות תחילה שורה ללקוח ואחר כך שורה לכל מספר הזמנות. CTE מקל להבחין בין שני הקיבוצים; שאילתת משנה מתאימה כשהתוצאה הראשונה משמשת פעם אחת.
+
 ### שאלה 20 — פילוח קונים לפי הוצאה
 
 **דפוס מרכזי:** אגרגציה על אגרגציה + מותנית.
@@ -483,6 +531,21 @@ FROM customer_totals;
 
 **דגשים:** הסף חל על סך הוצאת הלקוח, לא על הזמנה בודדת.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT COUNTIF(total_spend >= 5000) AS high_buyers,
+  COUNTIF(total_spend < 5000) AS low_buyers
+FROM (
+  SELECT customer_id, SUM(amount) AS total_spend
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY customer_id
+) AS customer_totals;
+```
+
+**בחירת כלי:** שאילתת משנה ב־FROM יוצרת את סך ההוצאה שעליו מופעלים שני התנאים. CTE נוח כאשר רוצים לבדוק או להרחיב את מדדי הלקוח.
+
 ### שאלה 21 — הזמנות מול הממוצע
 
 **דפוס מרכזי:** אגרגציה התלויה במדד אגרגטיבי כללי (מקרה סמוך לאגרגציה על אגרגציה).
@@ -507,6 +570,23 @@ WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
 ```
 
 **דגשים:** אין GROUP BY בשלב הראשון: תלות יכולה להיות גם במדד כללי. התנאי אינו זמין בשורה לבדה.
+
+**פתרון חלופי — CTE עם מדד סקלארי**
+
+```sql
+WITH benchmark AS (
+  SELECT AVG(amount) AS avg_amount
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+)
+SELECT COUNT(*) AS above_avg_orders
+FROM `interview_shop_clean.orders` AS o
+CROSS JOIN benchmark AS b
+WHERE o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2026-01-01'
+  AND o.amount > b.avg_amount;
+```
+
+**בחירת כלי:** שאילתת משנה סקלארית היא דרך קומפקטית להשוות לסף יחיד. CTE מציג בנפרד את אוכלוסיית חישוב הממוצע ואת הספירה. ה־CROSS JOIN בטוח כאן משום שאגרגציה כללית ללא GROUP BY מחזירה שורה אחת, גם אם אין נתונים.
 
 ### שאלה 22 — הוצאה ממוצעת לקונה לפי ערוץ
 
@@ -536,6 +616,22 @@ GROUP BY channel;
 
 **דגשים:** ממוצע להזמנה לפי ערוץ היה משקלל קונים לפי מספר הזמנותיהם.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT channel, AVG(total_spend) AS avg_customer_spend
+FROM (
+  SELECT o.customer_id, c.channel, SUM(o.amount) AS total_spend
+  FROM `interview_shop_clean.orders` AS o
+  JOIN `interview_shop_clean.customers` AS c USING (customer_id)
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY o.customer_id, c.channel
+) AS customer_totals
+GROUP BY channel;
+```
+
+**בחירת כלי:** שאילתת המשנה משמשת פעם אחת ומבודדת את רמת הלקוח. CTE נותן שם לתוצאת החיבור והסיכום, ולכן נוח לקריאה כשמצטרפים עוד מדדים.
+
 ### שאלה 23 — מדרגות הוצאה לפי ערוץ
 
 **דפוס מרכזי:** אגרגציה על אגרגציה + מקובצת ומותנית.
@@ -564,6 +660,23 @@ GROUP BY channel;
 ```
 
 **דגשים:** התנאי נבדק ברמת לקוח, לא ברמת הזמנה.
+
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT channel, COUNTIF(total_spend >= 5000) AS high_buyers,
+  COUNTIF(total_spend < 5000) AS low_buyers
+FROM (
+  SELECT o.customer_id, c.channel, SUM(o.amount) AS total_spend
+  FROM `interview_shop_clean.orders` AS o
+  JOIN `interview_shop_clean.customers` AS c USING (customer_id)
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY o.customer_id, c.channel
+) AS customer_totals
+GROUP BY channel;
+```
+
+**בחירת כלי:** שני המימושים שומרים על רמת לקוח בשלב הפנימי. CTE קריא יותר כאשר יש כמה מדדי לקוח; שאילתת המשנה שומרת את החישוב סמוך לשימוש בו.
 
 ### שאלה 24 — קונים מעל ממוצע הערוץ
 
@@ -598,6 +711,33 @@ GROUP BY t.channel;
 ```
 
 **דגשים:** הממוצע מחושב על כל הקונים בערוץ לפני הספירה. שוויון לסף לא נכלל.
+
+**פתרון חלופי — שאילתות משנה מקוננות ב־FROM וב־JOIN**
+
+```sql
+SELECT t.channel, COUNTIF(t.total_spend > a.avg_spend) AS above_avg_buyers
+FROM (
+  SELECT o.customer_id, c.channel, SUM(o.amount) AS total_spend
+  FROM `interview_shop_clean.orders` AS o
+  JOIN `interview_shop_clean.customers` AS c USING (customer_id)
+  WHERE o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2026-01-01'
+  GROUP BY o.customer_id, c.channel
+) AS t
+JOIN (
+  SELECT channel, AVG(total_spend) AS avg_spend
+  FROM (
+    SELECT o.customer_id, c.channel, SUM(o.amount) AS total_spend
+    FROM `interview_shop_clean.orders` AS o
+    JOIN `interview_shop_clean.customers` AS c USING (customer_id)
+    WHERE o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2026-01-01'
+    GROUP BY o.customer_id, c.channel
+  ) AS customer_totals
+  GROUP BY channel
+) AS a ON t.channel IS NOT DISTINCT FROM a.channel
+GROUP BY t.channel;
+```
+
+**בחירת כלי:** כאן CTE עדיף בדרך כלל לקריאות ולתחזוקה: חישוב סך ההוצאה ללקוח נכתב פעם אחת ומשמש בשני מקומות. בפתרון המבוסס רק על שאילתות משנה החישוב מופיע פעמיים. זו אינה הבטחה ליתרון ביצועים; CTE ב־BigQuery אינו מבטיח שמירת תוצאת ביניים או חישוב יחיד בפועל.
 
 ### שאלה 25 — היקף רכישות יקרות
 
@@ -646,6 +786,21 @@ FROM customer_totals;
 ```
 
 **דגשים:** אותו סף כמו בשאלה הקודמת, אבל יחידת הבדיקה היא לקוח.
+
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT COUNT(*) AS buyer_count
+FROM (
+  SELECT customer_id
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY customer_id
+  HAVING SUM(amount) >= 2000
+) AS qualified_buyers;
+```
+
+**בחירת כלי:** HAVING מסנן את הקונים לאחר סיכום הוצאותיהם. ה־CTE המקורי משאיר את כל הקונים עד הספירה ולכן נוח להרחבה למדדים נוספים; שתי החלופות מחזירות 0 כשאין קונים מתאימים.
 
 ### שאלה 27 — הכנסה לפי ערוץ
 
@@ -696,6 +851,21 @@ FROM monthly_buyers;
 ```
 
 **דגשים:** לקוח עשוי להיספר בחודשים שונים; ספירה שנתית חלקי 12 אינה שקולה.
+
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT AVG(buyer_count) AS avg_monthly_buyers
+FROM (
+  SELECT DATE_TRUNC(order_date, MONTH) AS month,
+    COUNT(DISTINCT customer_id) AS buyer_count
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY month
+) AS monthly_buyers;
+```
+
+**בחירת כלי:** שאילתת המשנה מבטאת במפורש את הספירה החודשית שעליה מחושב ממוצע. CTE מקל לזהות את רמת החודש או להוסיף מדדים חודשיים.
 
 ### שאלה 29 — רשימת קונים חוזרים
 
@@ -773,6 +943,21 @@ WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01' AND u.u
 
 **דגשים:** סכום ההזמנה לא ניתן לסכימה אחרי חיבור גולמי לשורות פריטים.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT COUNT(*) AS order_count, COALESCE(SUM(o.amount), 0) AS revenue
+FROM `interview_shop_clean.orders` AS o
+JOIN (
+  SELECT order_id, SUM(quantity) AS units
+  FROM `interview_shop_clean.order_items`
+  GROUP BY order_id
+) AS u USING (order_id)
+WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01' AND u.units >= 5;
+```
+
+**בחירת כלי:** שאילתת המשנה מבטיחה שורה אחת להזמנה לפני החיבור, בדיוק כמו ה־CTE. CTE נוח כדי לזהות את הקיבוץ המקדים ולבדוק את מניעת הכפלת ההכנסה.
+
 ### שאלה 32 — השוואת שווי בין שנים
 
 **דפוס מרכזי:** אגרגציה התלויה במדד אגרגטיבי כללי (מקרה סמוך לאגרגציה על אגרגציה).
@@ -798,6 +983,23 @@ WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
 ```
 
 **דגשים:** היקף החישוב הפנימי והחיצוני שונה. אין צורך בקיבוץ.
+
+**פתרון חלופי — CTE עם מדד סקלארי**
+
+```sql
+WITH benchmark AS (
+  SELECT AVG(amount) AS avg_amount
+  FROM `interview_shop_clean.orders`
+  WHERE order_date >= DATE '2024-01-01' AND order_date < DATE '2025-01-01'
+)
+SELECT COUNT(*) AS order_count
+FROM `interview_shop_clean.orders` AS o
+CROSS JOIN benchmark AS b
+WHERE o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2026-01-01'
+  AND o.amount > b.avg_amount;
+```
+
+**בחירת כלי:** שאילתת משנה סקלארית נוחה להשוואה לסף יחיד. CTE מבליט את ההפרדה בין אוכלוסיית 2024 לבין אוכלוסיית 2025. ה־CROSS JOIN אינו מכפיל הזמנות: תוצאת הממוצע מחזירה שורה אחת, גם כשהממוצע NULL.
 
 ### שאלה 33 — היקף פעילות תשלומים חודשי
 
@@ -850,6 +1052,21 @@ GROUP BY visit_count;
 
 **דגשים:** נמנעים מקבוצה מדומה של ביקורים עם מזהה לקוח חסר.
 
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT visit_count, COUNT(*) AS customer_count
+FROM (
+  SELECT customer_id, COUNT(*) AS visit_count
+  FROM `interview_shop_clean.visits`
+  WHERE started_at >= TIMESTAMP '2025-01-01 00:00:00+00' AND started_at < TIMESTAMP '2026-01-01 00:00:00+00' AND is_bot = FALSE AND customer_id IS NOT NULL
+  GROUP BY customer_id
+) AS customer_visits
+GROUP BY visit_count;
+```
+
+**בחירת כלי:** שאילתת המשנה מספקת שורה אחת ללקוח; ה־CTE נוח להבחנה בין קיבוץ לפי לקוח לבין קיבוץ לפי מספר ביקורים.
+
 ### שאלה 35 — לקוחות ללא רכישה מול לקוחות קונים
 
 **דפוס מרכזי:** בדיקת קיום + אגרגציה מקובצת ומותנית.
@@ -880,6 +1097,27 @@ GROUP BY c.channel;
 
 **דגשים:** אפשר גם DISTINCT של קונים או EXISTS. זו שאלת קיום בשילוב אגרגציה, לא בהכרח אגרגציה על אגרגציה. שומרים לקוחות ללא הזמנות.
 
+**פתרון חלופי — שאילתת משנה מתואמת עם EXISTS**
+
+```sql
+SELECT channel, COUNTIF(is_buyer) AS buyers,
+  COUNTIF(NOT is_buyer) AS non_buyers
+FROM (
+  SELECT c.customer_id, c.channel,
+    EXISTS (
+      SELECT 1
+      FROM `interview_shop_clean.orders` AS o
+      WHERE o.customer_id = c.customer_id
+        AND o.order_date >= DATE '2025-01-01'
+        AND o.order_date < DATE '2026-01-01'
+    ) AS is_buyer
+  FROM `interview_shop_clean.customers` AS c
+) AS customer_flags
+GROUP BY channel;
+```
+
+**בחירת כלי:** EXISTS מתאים במיוחד כי צריך לדעת האם הלקוח קנה, ולא כמה הזמנות ביצע. הוא מחזיר TRUE או FALSE לכל לקוח בלי להכפיל את שורות הלקוחות. ה־CTE המקורי עם LEFT JOIN מועיל אם רוצים לשמור גם את מספר ההזמנות לכל לקוח.
+
 ### שאלה 36 — קונים פעילים ובעלי הוצאה גבוהה
 
 **דפוס מרכזי:** אגרגציה על אגרגציה + מקובצת ומותנית.
@@ -909,3 +1147,21 @@ GROUP BY channel;
 ```
 
 **דגשים:** שני התנאים חלים על אותו לקוח; המכנה כולל את כל הקונים, לא רק מי שעומד בתנאים.
+
+**פתרון חלופי — שאילתת משנה ב־FROM**
+
+```sql
+SELECT channel, COUNT(*) AS buyers,
+  100 * SAFE_DIVIDE(COUNTIF(order_count >= 3 AND total_spend >= 5000), COUNT(*)) AS qualified_pct
+FROM (
+  SELECT o.customer_id, c.channel, COUNT(*) AS order_count,
+    SUM(o.amount) AS total_spend
+  FROM `interview_shop_clean.orders` AS o
+  JOIN `interview_shop_clean.customers` AS c USING (customer_id)
+  WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'
+  GROUP BY o.customer_id, c.channel
+) AS customer_metrics
+GROUP BY channel;
+```
+
+**בחירת כלי:** שאילתת המשנה מתאימה כאשר מדדי הלקוח משמשים פעם אחת. CTE מקל לקרוא, לבדוק ולהרחיב את מספר ההזמנות, סך ההוצאה והספירה הסופית.
